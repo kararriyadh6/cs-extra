@@ -21,7 +21,7 @@
     "iconUrl": "https://xhamster.com/favicon.ico",
     "apiVersion": 1,
     "repositoryUrl": "https://github.com/kararriyadh6/cs-extra",
-    "fileSize": 30469,
+    "fileSize": 33339,
     "status": 1,
     "language": "en",
     "authors": [
@@ -30,7 +30,7 @@
     "tvTypes": [
       "NSFW"
     ],
-    "version": 4,
+    "version": 5,
     "internalName": "XHamster",
     "url": "https://raw.githubusercontent.com/kararriyadh6/cs-extra/main/repo/XHamster.cs3",
     "name": "xHamster"

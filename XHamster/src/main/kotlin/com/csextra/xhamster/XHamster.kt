@@ -47,6 +47,10 @@ class XHamster : MainAPI() {
         // this section is built by checking each listed video's page for
         // an Arabic subtitle track and keeping only confirmed ones.
         "$mainUrl/best#arabic-subs" to "ترجمة عربية",
+        // Longest Arabic-subtitled works: the site's own duration filter
+        // (min-duration=30, i.e. 30+ minutes), sorted longest first and
+        // confirmed Arabic-subtitled the same way as the section above.
+        "$mainUrl/best?min-duration=30#longest-arabic" to "الأطول مترجم",
         // Every main site category (389 sections, requested/popular
         // first), each filtered to Arabic-subtitled works the same way.
         "$mainUrl/categories/milf/best#arabic-subs" to "MILF مترجم",
@@ -494,6 +498,45 @@ class XHamster : MainAPI() {
         }.distinctBy { it.url }.toList()
     }
 
+    // Listing items carry their duration (seconds) just before the title:
+    // {"id":123,"duration":3523,"created":...,"title":"...",...}
+    private val itemWithDurationRegex = Regex(
+        """\{"id"\s*:\s*\d+\s*,\s*"duration"\s*:\s*(\d+)\s*,\s*"created"\s*:\s*\d+\s*,\s*"title"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"thumbId"[^}]*?"pageURL"\s*:\s*"([^"]+)"\s*,\s*"thumbURL"\s*:\s*"([^"]*)""""
+    )
+
+    private fun parseListWithDuration(html: String): List<Pair<Int, SearchResponse>> {
+        return itemWithDurationRegex.findAll(html).mapNotNull { match ->
+            val durationSeconds = match.groupValues[1].toIntOrNull()
+                ?: return@mapNotNull null
+            val title = unescapeJson(match.groupValues[2]).trim()
+                .ifEmpty { return@mapNotNull null }
+            val href = fixUrl(unescapeJson(match.groupValues[3]))
+            if (!href.contains("/videos/")) return@mapNotNull null
+            val poster = unescapeJson(match.groupValues[4])
+                .takeIf { it.isNotBlank() }?.let { fixUrl(it) }
+            durationSeconds to newMovieSearchResponse(title, href, TvType.NSFW) {
+                this.posterUrl = poster
+            }
+        }.distinctBy { it.second.url }.toList()
+    }
+
+    // Confirm each candidate on its own video page, in parallel chunks
+    // of 8; failures simply drop the item. Order is preserved.
+    private suspend fun keepArabicSubtitled(
+        candidates: List<SearchResponse>
+    ): List<SearchResponse> {
+        return candidates.chunked(8).flatMap { chunk ->
+            chunk.amap { item ->
+                val confirmed = try {
+                    hasArabicSubtitles(app.get(item.url, headers = headers).text)
+                } catch (e: Exception) {
+                    false
+                }
+                if (confirmed) item else null
+            }
+        }.filterNotNull()
+    }
+
     // Arabic AI subtitle track as embedded in a video page:
     // "label":"Arabic (auto-generated)","urls":{"vtt":".../sw_ar_1.vtt..."},"lang":"ar"
     private val arabicTrackRegex = Regex(
@@ -505,10 +548,47 @@ class XHamster : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val arabicOnly = request.data.endsWith("#arabic-subs")
-        // Listing pagination is a /<page> path suffix (e.g. /best/2, /2).
-        val base = request.data.removeSuffix("#arabic-subs").trimEnd('/')
-        val url = if (page > 1) "$base/$page" else base
-        var listed = parseList(app.get(url, headers = headers).text)
+        val longestArabic = request.data.endsWith("#longest-arabic")
+        // Listing pagination is a /<page> path suffix (e.g. /best/2, /2),
+        // inserted before any query string (/best/2?min-duration=30).
+        val base = request.data
+            .removeSuffix("#arabic-subs")
+            .removeSuffix("#longest-arabic")
+            .trimEnd('/')
+        val url = if (page > 1) {
+            val queryStart = base.indexOf('?')
+            if (queryStart >= 0) {
+                base.substring(0, queryStart) + "/$page" + base.substring(queryStart)
+            } else {
+                "$base/$page"
+            }
+        } else {
+            base
+        }
+        var html = app.get(url, headers = headers).text
+        if (longestArabic) {
+            // 30+ minutes only (the site filter already enforces it; the
+            // duration check keeps the threshold if the filter changes),
+            // longest first, then Arabic-subtitle confirmation.
+            var candidates = parseListWithDuration(html)
+                .filter { it.first >= 30 * 60 }
+                .sortedByDescending { it.first }
+            if (candidates.isEmpty()) {
+                // Occasional short interstitial; one plain retry.
+                html = app.get(url, headers = headers).text
+                candidates = parseListWithDuration(html)
+                    .filter { it.first >= 30 * 60 }
+                    .sortedByDescending { it.first }
+            }
+            val items = keepArabicSubtitled(
+                candidates.take(32).map { it.second }
+            )
+            return newHomePageResponse(
+                request.name, items,
+                hasNext = candidates.isNotEmpty() && page < 50
+            )
+        }
+        var listed = parseList(html)
         if (listed.isEmpty() && base.endsWith("/best")) {
             // The site occasionally serves a short interstitial for
             // /best listings; the plain category listing is the fallback.
@@ -520,18 +600,8 @@ class XHamster : MainAPI() {
             listed
         } else {
             // No site filter exists, so confirm each candidate on its own
-            // video page. Checked in parallel chunks of 8 to stay fast
-            // without flooding the site; failures simply drop the item.
-            listed.take(32).chunked(8).flatMap { chunk ->
-                chunk.amap { item ->
-                    val confirmed = try {
-                        hasArabicSubtitles(app.get(item.url, headers = headers).text)
-                    } catch (e: Exception) {
-                        false
-                    }
-                    if (confirmed) item else null
-                }
-            }.filterNotNull()
+            // video page.
+            keepArabicSubtitled(listed.take(32))
         }
         return newHomePageResponse(
             request.name, items,
