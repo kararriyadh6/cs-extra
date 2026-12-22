@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.fixUrl
 import com.lagradost.cloudstream3.mainPageOf
@@ -41,6 +42,11 @@ class XHamster : MainAPI() {
     override val supportedTypes = setOf(TvType.NSFW)
 
     override val mainPage = mainPageOf(
+        // The site has no subtitle filter (its filters are quality and
+        // duration only, and listing data carries no subtitle flag), so
+        // this section is built by checking each listed video's page for
+        // an Arabic subtitle track and keeping only confirmed ones.
+        "$mainUrl/best#arabic-subs" to "ترجمة عربية",
         "$mainUrl/" to "Latest",
         "$mainUrl/best" to "Best",
         "$mainUrl/best/monthly" to "Best Monthly"
@@ -97,13 +103,43 @@ class XHamster : MainAPI() {
         }.distinctBy { it.url }.toList()
     }
 
+    // Arabic AI subtitle track as embedded in a video page:
+    // "label":"Arabic (auto-generated)","urls":{"vtt":".../sw_ar_1.vtt..."},"lang":"ar"
+    private val arabicTrackRegex = Regex(
+        """"urls"\s*:\s*\{\s*"vtt"\s*:\s*"[^"]*sw_ar_[^"]*"\s*\}\s*,\s*"lang"\s*:\s*"ar""""
+    )
+
+    private fun hasArabicSubtitles(html: String): Boolean =
+        arabicTrackRegex.containsMatchIn(html)
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val arabicOnly = request.data.endsWith("#arabic-subs")
         // Listing pagination is a /<page> path suffix (e.g. /best/2, /2).
-        val base = request.data.trimEnd('/')
-        val url = if (page > 1) "$base/$page" else request.data
+        val base = request.data.removeSuffix("#arabic-subs").trimEnd('/')
+        val url = if (page > 1) "$base/$page" else base
         val html = app.get(url, headers = headers).text
-        val items = parseList(html)
-        return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty() && page < 50)
+        val listed = parseList(html)
+        val items = if (!arabicOnly) {
+            listed
+        } else {
+            // No site filter exists, so confirm each candidate on its own
+            // video page. Checked in parallel chunks of 8 to stay fast
+            // without flooding the site; failures simply drop the item.
+            listed.take(32).chunked(8).flatMap { chunk ->
+                chunk.amap { item ->
+                    val confirmed = try {
+                        hasArabicSubtitles(app.get(item.url, headers = headers).text)
+                    } catch (e: Exception) {
+                        false
+                    }
+                    if (confirmed) item else null
+                }
+            }.filterNotNull()
+        }
+        return newHomePageResponse(
+            request.name, items,
+            hasNext = listed.isNotEmpty() && page < 50
+        )
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
@@ -128,11 +164,18 @@ class XHamster : MainAPI() {
             ?: Regex(""""thumbUrl"\s*:\s*"([^"]+)"""").find(html)
                 ?.groupValues?.get(1)?.let { fixUrl(unescapeJson(it)) }
 
-        val tags = document.select("a[href*=/categories/]")
+        val categoryTags = document.select("a[href*=/categories/]")
             .map { it.text().trim() }
             .filter { it.isNotEmpty() }
             .distinct()
             .take(12)
+        // Surface Arabic-subtitle availability before playback, not only
+        // inside the player.
+        val tags = if (hasArabicSubtitles(html)) {
+            listOf("ترجمة عربية") + categoryTags
+        } else {
+            categoryTags
+        }
 
         val recommendations = parseList(html).filter { it.url != url }.take(20)
 
