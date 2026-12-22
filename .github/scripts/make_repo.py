@@ -37,8 +37,47 @@ PLUGINS = [
         "tvTypes": ["NSFW"],
         "language": "en",
     },
+    {
+        "internalName": "XNXX",
+        "name": "XNXX",
+        "iconUrl": "https://www.xnxx.com/favicon.ico",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "en",
+    },
+    {
+        "internalName": "SexMazag",
+        "name": "SexMazag",
+        "iconUrl": "https://sexmazag.com/wp-content/uploads/zz-icon-192.png",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "ar",
+    },
+    {
+        "internalName": "ArabXN",
+        "name": "ArabXN",
+        "iconUrl": "https://arabxn.sex/favicon.ico",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "ar",
+    },
+    {
+        "internalName": "ArabX",
+        "name": "ArabX",
+        "iconUrl": "https://www.arabx.tv/favicon.ico",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "ar",
+    },
+    {
+        "internalName": "NaralSex",
+        "name": "NaralSex",
+        "iconUrl": "https://www.naralsex.com/favicon.ico",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "ar",
+    },
 ]
-
 os.makedirs("repo", exist_ok=True)
 entries = []
 for p in PLUGINS:
