@@ -33,7 +33,7 @@ PLUGINS = [
         "internalName": "XHamster",
         "name": "xHamster",
         "iconUrl": "https://xhamster.com/favicon.ico",
-        "version": 3,
+        "version": 4,
         "tvTypes": ["NSFW"],
         "language": "en",
     },
