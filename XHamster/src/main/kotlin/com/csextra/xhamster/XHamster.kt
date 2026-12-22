@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.mainPageOf
 import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream3.newMovieLoadResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
@@ -151,6 +152,49 @@ class XHamster : MainAPI() {
         val html = app.get(data, headers = headers).text
         var found = false
         val seen = mutableSetOf<String>()
+
+        // AI subtitle tracks embedded in the page:
+        // "subtitles":{"tracks":[{"label":"Arabic (auto-generated)",
+        // "urls":{"vtt":"https://.../sw_ar_1.vtt..."},"lang":"ar",
+        // "isOriginal":false}, ...]} — Arabic first, then English,
+        // then the original track, then the rest.
+        val trackRegex = Regex(
+            """"label"\s*:\s*"([^"]*)"\s*,\s*"urls"\s*:\s*\{\s*"vtt"\s*:\s*"([^"]+)"\s*\}\s*,\s*"lang"\s*:\s*"([^"]*)"\s*,\s*"isOriginal"\s*:\s*(true|false)"""
+        )
+        val tracks = trackRegex.findAll(html).map { match ->
+            Triple(
+                unescapeJson(match.groupValues[1]).trim(),
+                unescapeJson(match.groupValues[2]),
+                match.groupValues[3].trim().lowercase() to (match.groupValues[4] == "true")
+            )
+        }.filter { it.second.isNotBlank() }
+            .distinctBy { it.third.first }
+            .sortedWith(
+                compareBy(
+                    { track ->
+                        when {
+                            track.third.first == "ar" -> 0
+                            track.third.first == "en" -> 1
+                            track.third.second -> 2
+                            else -> 3
+                        }
+                    },
+                    { it.first }
+                )
+            )
+        for ((label, vttUrl, langInfo) in tracks) {
+            val lang = langInfo.first
+            val name = when {
+                label.isNotEmpty() -> label
+                lang.isNotEmpty() -> lang
+                else -> "Subtitles"
+            }
+            subtitleCallback.invoke(
+                newSubtitleFile(name, vttUrl) {
+                    this.headers = this@XHamster.headers
+                }
+            )
+        }
 
         // Multi-quality HLS playlist carried as a preload link in the page.
         val hlsUrl = Regex("href=\"([^\"]+\\.m3u8[^\"]*)\"")
