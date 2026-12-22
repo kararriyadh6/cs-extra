@@ -1,0 +1,8 @@
+{
+  "name": "CS-Extra",
+  "description": "Extra CloudStream extensions (18+)",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/kararriyadh6/cs-extra/main/repo/plugins.json"
+  ]
+}
