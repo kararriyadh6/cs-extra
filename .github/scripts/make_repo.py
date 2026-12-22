@@ -77,6 +77,14 @@ PLUGINS = [
         "tvTypes": ["NSFW"],
         "language": "ar",
     },
+    {
+        "internalName": "Eporner",
+        "name": "Eporner",
+        "iconUrl": "https://www.eporner.com/favicon.ico",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "en",
+    },
 ]
 os.makedirs("repo", exist_ok=True)
 entries = []
