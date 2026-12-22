@@ -142,5 +142,23 @@
     "internalName": "Eporner",
     "url": "https://raw.githubusercontent.com/kararriyadh6/cs-extra/main/repo/Eporner.cs3",
     "name": "Eporner"
+  },
+  {
+    "iconUrl": "https://cdn.javguru.cc/wp-content/uploads/2016/09/favicon.ico",
+    "apiVersion": 1,
+    "repositoryUrl": "https://github.com/kararriyadh6/cs-extra",
+    "fileSize": 17644,
+    "status": 1,
+    "language": "en",
+    "authors": [
+      "kararriyadh6"
+    ],
+    "tvTypes": [
+      "NSFW"
+    ],
+    "version": 1,
+    "internalName": "JavGuru",
+    "url": "https://raw.githubusercontent.com/kararriyadh6/cs-extra/main/repo/JavGuru.cs3",
+    "name": "JavGuru"
   }
 ]

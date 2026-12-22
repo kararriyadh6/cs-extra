@@ -85,6 +85,14 @@ PLUGINS = [
         "tvTypes": ["NSFW"],
         "language": "en",
     },
+    {
+        "internalName": "JavGuru",
+        "name": "JavGuru",
+        "iconUrl": "https://cdn.javguru.cc/wp-content/uploads/2016/09/favicon.ico",
+        "version": 1,
+        "tvTypes": ["NSFW"],
+        "language": "en",
+    },
 ]
 os.makedirs("repo", exist_ok=True)
 entries = []
