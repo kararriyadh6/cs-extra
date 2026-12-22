@@ -48,7 +48,15 @@ class PornHub : MainAPI() {
     )
 
     private fun parseItem(element: Element): SearchResponse? {
-        val titleLink = element.selectFirst("a.thumbnailTitle") ?: return null
+        // Search results mark the title link with class "thumbnailTitle", but
+        // the /video listing pages (main page sections) use a plain link
+        // inside div.title instead — accept both, plus any view_video link
+        // with text as a last resort.
+        val titleLink = element.selectFirst("a.thumbnailTitle")
+            ?: element.selectFirst("div.title a[href*=view_video.php]")
+            ?: element.select("a[href*=view_video.php]")
+                .firstOrNull { it.text().isNotBlank() }
+            ?: return null
         val title = titleLink.text().trim().ifEmpty { return null }
         val href = fixUrl(titleLink.attr("href"))
         if (!href.contains("view_video.php")) return null
