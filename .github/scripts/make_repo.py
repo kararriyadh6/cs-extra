@@ -25,7 +25,7 @@ PLUGINS = [
         "internalName": "PornHub",
         "name": "PornHub",
         "iconUrl": "https://www.pornhub.com/favicon.ico",
-        "version": 2,
+        "version": 3,
         "tvTypes": ["NSFW"],
         "language": "en",
     },

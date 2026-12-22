@@ -125,32 +125,32 @@ class PornHub : MainAPI() {
 
         // The player config embeds a "mediaDefinitions" JSON array with one
         // object per format/quality, each carrying a direct videoUrl.
+        // HLS entries contain a nested "segmentFormats" object, so a flat
+        // \{[^{}]*\} object regex silently skips every playable HLS entry
+        // and only matches the trailing "remote" mp4 entry, whose
+        // /video/get_media URL returns JSON, not video — that was the
+        // "No Links Found / Source error" bug. Match the
+        // format/videoUrl/quality triple directly instead, and never emit
+        // the get_media endpoint as a playable link.
         val definitionsStart = html.indexOf("\"mediaDefinitions\"")
         if (definitionsStart < 0) return false
-        val segment = html.substring(definitionsStart, minOf(html.length, definitionsStart + 20000))
+        val segment = html.substring(definitionsStart, minOf(html.length, definitionsStart + 30000))
 
-        val objectRegex = Regex("\\{[^{}]*\"videoUrl\"\\s*:\\s*\"([^\"]+)\"[^{}]*\\}")
         var found = false
         val seen = mutableSetOf<String>()
 
-        for (match in objectRegex.findAll(segment)) {
-            val obj = match.value
-            val rawUrl = match.groupValues[1].replace("\\/", "/")
-            if (rawUrl.isBlank() || !seen.add(rawUrl)) continue
-
-            val format = Regex("\"format\"\\s*:\\s*\"(\\w+)\"").find(obj)?.groupValues?.get(1)
-            val quality = Regex("\"quality\"\\s*:\\s*\"?(\\d+)").find(obj)
-                ?.groupValues?.get(1)?.toIntOrNull()
-                ?: Regex("\"height\"\\s*:\\s*(\\d+)").find(obj)?.groupValues?.get(1)?.toIntOrNull()
-
-            val isHls = format.equals("hls", ignoreCase = true) || rawUrl.contains(".m3u8")
+        suspend fun emit(rawUrl: String, format: String?, quality: Int?) {
+            val url = rawUrl.replace("\\/", "/").replace("&amp;", "&")
+            if (url.isBlank() || url.contains("/video/get_media")) return
+            if (!seen.add(url)) return
+            val isHls = format.equals("hls", ignoreCase = true) || url.contains(".m3u8")
+            if (!isHls && !url.contains(".mp4")) return
             val qualityLabel = quality?.let { "${it}p" } ?: if (isHls) "HLS" else "MP4"
-
             callback.invoke(
                 newExtractorLink(
                     source = this.name,
                     name = "${this.name} $qualityLabel",
-                    url = rawUrl,
+                    url = url,
                     type = if (isHls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
                 ) {
                     this.referer = "$mainUrl/"
@@ -159,6 +159,28 @@ class PornHub : MainAPI() {
                 }
             )
             found = true
+        }
+
+        // Primary: "height":720,...,"format":"hls","videoUrl":"...","quality":"720"
+        val entryRegex = Regex(
+            "\"height\"\\s*:\\s*(\\d+)[^{}]*?\"format\"\\s*:\\s*\"(\\w+)\"\\s*,\\s*" +
+                "\"videoUrl\"\\s*:\\s*\"([^\"]+)\"\\s*,\\s*\"quality\"\\s*:\\s*\"?(\\d+)?"
+        )
+        for (match in entryRegex.findAll(segment)) {
+            val quality = match.groupValues[4].toIntOrNull()
+                ?: match.groupValues[1].toIntOrNull()
+            emit(match.groupValues[3], match.groupValues[2], quality)
+        }
+
+        // Fallback: any direct HLS/MP4 videoUrl in the definitions segment,
+        // in case the field order changes.
+        if (!found) {
+            val urlRegex = Regex("\"videoUrl\"\\s*:\\s*\"([^\"]+\\.(?:m3u8|mp4)[^\"]*)\"")
+            for (match in urlRegex.findAll(segment)) {
+                val url = match.groupValues[1]
+                val quality = Regex("(\\d{3,4})P_").find(url)?.groupValues?.get(1)?.toIntOrNull()
+                emit(url, if (url.contains(".m3u8")) "hls" else "mp4", quality)
+            }
         }
         return found
     }
